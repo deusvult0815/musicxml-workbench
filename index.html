@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MusicXML 樂譜工作台 V1.1｜體檢・Python・合譜・拆譜・截段・Lite 簡化</title>
-  <link rel="stylesheet" href="style.css?v=1.1.0" />
+  <title>MusicXML 樂譜工作台 V1.2｜共用曲庫・體檢・Python・合譜・拆譜・截段・Lite</title>
+  <link rel="stylesheet" href="style.css?v=1.2.1" />
 </head>
 <body>
 
@@ -12,27 +12,46 @@
   <div class="brand-area">
     <h1>
       <span>MusicXML 樂譜工作台</span>
-      <span class="ver-badge">V1.1</span>
+      <span class="ver-badge">V1.2</span>
     </h1>
-    <div class="brand-sub">全程本機瀏覽器處理・零樂譜上傳・免終端機執行 Python・智慧命名與業餘 Lite 簡化版</div>
+    <div class="brand-sub">全程本機瀏覽器處理・共用 StringPracticeStudioDB_v1 曲庫・雙向直連弦樂練琴室</div>
   </div>
 
   <div class="workspace-bar">
+    <button id="btn-open-vault" class="btn brand sm" type="button">📚 共用曲庫</button>
     <span id="pill-active-file" class="file-pill">尚未載入工作檔</span>
-    <button id="btn-undo" class="btn sm" type="button" disabled title="復原上一步修改">↶ 復原</button>
-    <div class="save-name-group" title="可自訂下載檔名（自動補齊 .musicxml）">
-      <input id="input-current-filename" type="text" placeholder="存檔檔名.musicxml" disabled />
-      <button id="btn-download-current" class="btn primary sm" type="button" disabled>⬇ 下載目前檔</button>
+
+    <div class="save-name-group" title="目前工作檔名（可隨時改名，下載與存檔皆套用此檔名）">
+      <input id="inp-active-filename" type="text" placeholder="存檔檔名.musicxml" disabled />
     </div>
+
+    <div class="vault-bar">
+      <button id="btn-vault-update" class="btn sm" type="button" disabled title="覆蓋更新目前來自共用曲庫的樂譜（保留原 id 與練琴室調速曲線）">💾 覆蓋原曲</button>
+      <button id="btn-vault-save-new" class="btn sm" type="button" disabled title="以目前檔名另存為新曲至共用曲庫">💾 另存新曲</button>
+      <button id="btn-vault-save-and-play" class="btn vault-play sm" type="button" disabled title="自動更新或另存至共用曲庫，並開啟／聚焦弦樂練琴室試聽">▶ 存入並試聽</button>
+    </div>
+
+    <button id="btn-undo" class="btn sm" type="button" disabled title="復原上一步修改">↶ 復原</button>
+    <button id="btn-download-current" class="btn primary sm" type="button" disabled>⬇ 下載</button>
   </div>
 </header>
+
+<!-- Cross-tab update notification banner -->
+<div id="wb-sync-banner" class="sync-banner">
+  <span id="wb-sync-text">此樂譜剛在其他分頁更新。</span>
+  <button id="btn-wb-sync-reload" class="btn primary sm" type="button">立即重新載入</button>
+  <button id="btn-wb-sync-dismiss" class="btn sm" type="button">稍後</button>
+</div>
 
 <main class="container">
   <!-- Main Working File Dropzone -->
   <div id="main-dropzone" class="dropzone" role="button" tabindex="0">
-    <strong>拖曳主工作檔 <code>.musicxml</code>（或 <code>.xml</code>）到此處，或點擊選擇檔案</strong>
-    <p>載入後即可在「體檢與摘要、Python 腳本編輯、拆成分部譜、截取特定小節、Lite 簡化版」五個分頁共用；要「分譜合成總譜」可直接切換至第 3 分頁一次拖入多檔。</p>
-    <input id="input-main-file" type="file" accept=".musicxml,.xml" hidden />
+    <strong>拖曳本地主工作檔 <code>.musicxml</code> / <code>.mxl</code> / <code>.xml</code> 到此處，或點擊選擇檔案</strong>
+    <p>支援直接解壓 <code>.mxl</code>；拖入新本地檔會自動清除舊曲庫綁定以免誤覆蓋。也可直接從下方開啟共用曲庫樂譜。</p>
+    <div class="dropzone-actions">
+      <button id="btn-dropzone-vault" class="btn brand sm" type="button">📚 從共用曲庫開啟</button>
+    </div>
+    <input id="input-main-file" type="file" accept=".musicxml,.mxl,.xml" hidden />
   </div>
 
   <!-- Navigation Tabs -->
@@ -63,7 +82,7 @@
         <div class="stat-box"><div class="k">偵測異常／提醒</div><div id="stat-issues" class="v">-</div></div>
       </div>
 
-      <div id="audit-result-wrap" class="empty-hint">請先於上方拖入一份 <code>.musicxml</code> 檔案以自動啟動體檢。</div>
+      <div id="audit-result-wrap" class="empty-hint">請先拖入本地 <code>.musicxml</code>／<code>.mxl</code>，或點選「📚 共用曲庫」以啟動體檢。</div>
     </div>
 
     <div class="card">
@@ -124,7 +143,7 @@
       <textarea id="txt-py-code" class="code-editor" spellcheck="false"></textarea>
 
       <h3>執行日誌與自動拍數複驗</h3>
-      <pre id="pre-py-console" class="console-out">尚未執行任何 Python 腳本。執行完成後會自動將修改結果寫回工作台記憶體（可隨時按頂部「復原」還原），並立即重跑拍數體檢。</pre>
+      <pre id="pre-py-console" class="console-out">尚未執行任何 Python 腳本。執行完成後會自動將修改結果寫回工作台記憶體（可隨時按頂部「💾 覆蓋原曲」寫回曲庫，或按「復原」還原），並立即重跑拍數體檢。</pre>
     </div>
   </section>
 
@@ -138,15 +157,16 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btn-clear-merge" class="btn danger sm" type="button">清空清單</button>
           <button id="btn-do-merge-load" class="btn brand sm" type="button" disabled>合成並載入到工作台</button>
+          <button id="btn-do-merge-vault" class="btn vault-play sm" type="button" disabled>💾 存入共用曲庫並試聽</button>
           <button id="btn-do-merge-dl" class="btn primary sm" type="button" disabled>⬇ 合成並直接下載總譜</button>
         </div>
       </h2>
-      <p class="desc">自動建立樂器 ID 對應表並同步更新 <code>&lt;note&gt;&lt;instrument&gt;</code>、自動跳過 GM 打擊樂 Channel 10，並智慧繼承第 1 順位檔名主幹作為預設存檔名。</p>
+      <p class="desc">支援一次拖入多份 <code>.musicxml</code>／<code>.mxl</code> 分部譜；自動建立樂器 ID 對應表並跳過 GM 打擊樂 Channel 10，存檔自動帶上 <code>FullScore</code> 標籤。</p>
 
       <div id="merge-dropzone" class="dropzone" role="button" tabindex="0">
-        <strong>一次拖曳多份分部 <code>.musicxml</code> 檔案到此處，或點擊批次選取</strong>
+        <strong>一次拖曳多份分部 <code>.musicxml</code> / <code>.mxl</code> / <code>.xml</code> 檔案到此處，或點擊批次選取</strong>
         <p>支援連續補拖加檔；第 1 順位（P1）預設作為全局骨架與存檔名主幹來源。</p>
-        <input id="input-merge-files" type="file" accept=".musicxml,.xml" multiple hidden />
+        <input id="input-merge-files" type="file" accept=".musicxml,.mxl,.xml" multiple hidden />
       </div>
 
       <div class="toolbar">
@@ -165,10 +185,13 @@
   <section id="tab-split" class="tab-panel">
     <div class="card">
       <h2>
-        <span>總譜拆成分部譜（支援自訂前綴、單部改名與一鍵 ZIP 打包）</span>
-        <button id="btn-split-zip" class="btn primary sm" type="button" disabled>📦 一鍵打包下載全部分部 (.zip)</button>
+        <span>總譜拆成分部譜（支援自訂前綴、單部改名、批次入庫與 ZIP 打包）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-split-vault" class="btn vault-play sm" type="button" disabled>📚 批次存入共用曲庫</button>
+          <button id="btn-split-zip" class="btn primary sm" type="button" disabled>📦 一鍵打包下載全部分部 (.zip)</button>
+        </div>
       </h2>
-      <p class="desc">前綴預設繼承目前工作檔名主幹（而非只抓 <code>work-title</code>），各聲部列皆可獨立修改檔名；拆譜時自動補齊第一聲部的全局速度、排練記號與反覆線。</p>
+      <p class="desc">前綴預設繼承目前工作檔名主幹，各聲部列皆可勾選與獨立改名；批次入庫時自動帶上 <code>Part</code> 標籤，並補齊全局速度、排練記號與反覆線。</p>
 
       <div class="toolbar">
         <label class="field">分譜統一前綴 <input id="split-prefix" type="text" placeholder="自動繼承目前工作檔主幹" style="width:200px;" /></label>
@@ -189,10 +212,11 @@
         <span>截取特定小節成為獨立樂譜檔</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btn-slice-load" class="btn brand sm" type="button" disabled>截取並載入為目前工作檔</button>
+          <button id="btn-slice-vault" class="btn vault-play sm" type="button" disabled>💾 存入共用曲庫並試聽</button>
           <button id="btn-slice-dl" class="btn primary sm" type="button" disabled>⬇ 下載截取片段 (.musicxml)</button>
         </div>
       </h2>
-      <p class="desc">支援弱起小節 <code>m.0</code>、嚴格依 MusicXML XSD 順序補插繼承 <code>&lt;attributes&gt;</code>，並完整清除首尾多聲部與雙音和弦上的斷裂連結線（tie）。</p>
+      <p class="desc">支援弱起小節 <code>m.0</code>、嚴格依 MusicXML XSD 順序補插繼承 <code>&lt;attributes&gt;</code>、清理斷裂連結線（tie），入庫自動帶上 <code>Slice</code> 標籤。</p>
 
       <div class="toolbar">
         <label class="field">起始小節 <input id="slice-start" type="number" min="0" value="1" /></label>
@@ -218,10 +242,11 @@
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btn-lite-preview" class="btn sm" type="button" disabled>🔍 預覽簡化前後對照</button>
           <button id="btn-lite-load" class="btn brand sm" type="button" disabled>生成 Lite 並載入工作台</button>
+          <button id="btn-lite-vault" class="btn vault-play sm" type="button" disabled>💾 存入共用曲庫並試聽</button>
           <button id="btn-lite-dl" class="btn primary sm" type="button" disabled>⬇ 直接下載 Lite 版 (.musicxml)</button>
         </div>
       </h2>
-      <p class="desc">將快速經過音群（如 16 分／8 分音符）依目標格點簡化為穩定拍點基礎骨幹音（例如卡農主旋律簡化為四分音符 <code>A5 A5 A4 D5</code>），完整保留長音、強弱表情與小節結構，生成後自動通過拍數體檢。</p>
+      <p class="desc">將快速經過音群依目標格點簡化為穩定拍點基礎骨幹音，完整保留長音、強弱表情與小節結構，生成後自動通過拍數體檢，入庫自動帶上 <code>Lite</code> 標籤。</p>
 
       <div class="option-box">
         <div class="toolbar" style="margin-bottom:0;">
@@ -287,15 +312,36 @@
   </section>
 </main>
 
+<!-- Shared Vault Drawer -->
+<div id="vault-backdrop" class="vault-backdrop"></div>
+<aside id="vault-drawer" class="vault-drawer" aria-label="共用曲庫">
+  <div class="vault-drawer-head">
+    <h2>📚 共用本機曲庫</h2>
+    <button id="btn-close-vault" class="btn sm" type="button">✕ 關閉</button>
+  </div>
+  <div class="vault-drawer-tools">
+    <input id="vault-search" type="text" placeholder="搜尋曲名、檔名或標籤（如 Lite / FullScore / Part / Slice）..." />
+    <div class="vault-usage-row">
+      <span id="vault-usage-text">讀取中...</span>
+      <button id="btn-refresh-vault" class="btn sm" type="button">↻ 重新整理</button>
+    </div>
+  </div>
+  <div id="vault-list-body" class="vault-drawer-body">
+    <div class="empty-hint">讀取曲庫中...</div>
+  </div>
+</aside>
+
 <div id="toast"></div>
 
-<script src="xml-engine.js?v=1.1.0"></script>
-<script src="py-templates.js?v=1.1.0"></script>
-<script src="py-runner.js?v=1.1.0"></script>
+<script src="./score-vault.js?v=1.0.0"></script>
+<script src="xml-engine.js?v=1.2.1"></script>
+<script src="py-templates.js?v=1.2.1"></script>
+<script src="py-runner.js?v=1.2.1"></script>
 <script>
 (function() {
   'use strict';
 
+  const Vault = window.ScoreVault;
   const Engine = window.MusicXmlEngine;
   const PyRunner = window.PyScoreRunner;
   const Templates = window.PY_TEMPLATES || [];
@@ -305,12 +351,16 @@
     xmlText: '',
     doc: null,
     info: null,
+    vaultId: null,
+    vaultTags: [],
     history: [],
     mergeEntries: [],
     mergeFilenameManual: false,
     splitZipManual: false,
     sliceFilenameManual: false,
-    liteFilenameManual: false
+    liteFilenameManual: false,
+    vaultDrawerOpen: false,
+    vaultItemsCache: []
   };
 
   function showToast(msg) {
@@ -318,43 +368,184 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove('show'), 2800);
+    el._t = setTimeout(() => el.classList.remove('show'), 2900);
   }
 
   function escapeHtml(s) {
-    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function formatTime(ts) {
+    if (!ts) return '-';
+    const d = new Date(ts);
+    const pad = n => (n < 10 ? '0' + n : String(n));
+    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function formatBytes(b) {
+    if (!b) return '0 KB';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  // =========================================================================
+  // Adapter Helpers for User's score-vault.js (StringPracticeStudioDB_v1)
+  // =========================================================================
+  function assertVaultAvailable() {
+    if (!Vault) {
+      throw new Error('找不到 window.ScoreVault，請確認已將 score-vault.js 放在根目錄。');
+    }
+  }
+
+  function getEntryFileName(rec) {
+    return (rec && (rec.fileName || rec.filename)) || 'score.musicxml';
+  }
+
+  function getEntryXml(rec) {
+    return (rec && (rec.xmlText || rec.xml || rec.content)) || '';
+  }
+
+  function getEntryUpdatedAt(rec) {
+    return (rec && (rec.updatedAt || rec.savedAt || rec.createdAt)) || 0;
+  }
+
+  function getEntrySizeBytes(rec) {
+    if (!rec) return 0;
+    if (typeof rec.sizeBytes === 'number') return rec.sizeBytes;
+    const x = getEntryXml(rec);
+    if (!x) return 0;
+    try { return new TextEncoder().encode(x).length; } catch (_) { return x.length * 2; }
+  }
+
+  async function readUploadedScoreFile(file) {
+    const rawName = file.name || 'score.musicxml';
+    if (/\.mxl$/i.test(rawName)) {
+      assertVaultAvailable();
+      if (typeof Vault.extractXmlFromMxl !== 'function') {
+        throw new Error('目前的 score-vault.js 尚未提供 extractXmlFromMxl() 方法。');
+      }
+      const xmlText = await Vault.extractXmlFromMxl(await file.arrayBuffer());
+      const outName = rawName.replace(/\.mxl$/i, '.musicxml');
+      return { filename: outName, xmlText };
+    }
+    const xmlText = await file.text();
+    return { filename: rawName, xmlText };
+  }
+
+  async function vaultList() {
+    assertVaultAvailable();
+    if (typeof Vault.list === 'function') return await Vault.list();
+    if (typeof Vault.listScores === 'function') return await Vault.listScores();
+    return [];
+  }
+
+  async function vaultGet(id) {
+    assertVaultAvailable();
+    if (typeof Vault.get === 'function') return await Vault.get(id);
+    if (typeof Vault.getScore === 'function') return await Vault.getScore(id);
+    return null;
+  }
+
+  async function vaultSaveNew(payload) {
+    assertVaultAvailable();
+    const normalized = {
+      title: payload.title,
+      fileName: payload.fileName,
+      filename: payload.fileName,
+      xmlText: payload.xmlText,
+      partCount: payload.partCount,
+      measureCount: payload.measureCount,
+      tags: payload.tags || [],
+      sourceApp: 'workbench'
+    };
+    if (typeof Vault.saveNew === 'function') return await Vault.saveNew(normalized);
+    if (typeof Vault.saveNewScore === 'function') return await Vault.saveNewScore(normalized);
+    if (typeof Vault.save === 'function') return await Vault.save(normalized);
+    throw new Error('ScoreVault 缺少 saveNew / save 方法。');
+  }
+
+  async function vaultUpdate(id, payload) {
+    assertVaultAvailable();
+    const normalized = {
+      id,
+      title: payload.title,
+      fileName: payload.fileName,
+      filename: payload.fileName,
+      xmlText: payload.xmlText,
+      partCount: payload.partCount,
+      measureCount: payload.measureCount,
+      tags: payload.tags,
+      sourceApp: 'workbench'
+    };
+    if (typeof Vault.update === 'function') return await Vault.update(id, normalized);
+    if (typeof Vault.updateScore === 'function') return await Vault.updateScore(id, normalized);
+    if (typeof Vault.save === 'function') return await Vault.save(normalized);
+    throw new Error('ScoreVault 缺少 update 方法。');
+  }
+
+  async function vaultRemove(id) {
+    assertVaultAvailable();
+    if (typeof Vault.remove === 'function') return await Vault.remove(id);
+    if (typeof Vault.deleteScore === 'function') return await Vault.deleteScore(id, 'workbench');
+    throw new Error('ScoreVault 缺少 remove 方法。');
+  }
+
+  function openInScoreReading(scoreId) {
+    assertVaultAvailable();
+    if (typeof Vault.openInApp === 'function') {
+      Vault.openInApp('score-reading', scoreId);
+      return;
+    }
+    const url = '../score-reading/?openId=' + encodeURIComponent(scoreId);
+    const win = window.open(url, 'dishan_score_reading');
+    if (win && typeof win.focus === 'function') {
+      try { win.focus(); } catch (_) {}
+    }
   }
 
   // =========================================================================
   // Core: Load / Update Main Working Score
   // =========================================================================
-  function setActiveScore(filename, xmlText, pushHistory) {
+  function setActiveScore(filename, xmlText, pushHistory, vaultMeta) {
     const doc = Engine.parseMusicXML(xmlText);
     const info = Engine.getScoreInfo(doc);
     if (pushHistory && state.xmlText) {
-      state.history.push({ filename: state.filename, xmlText: state.xmlText });
+      state.history.push({
+        filename: state.filename,
+        xmlText: state.xmlText,
+        vaultId: state.vaultId,
+        vaultTags: state.vaultTags.slice()
+      });
       if (state.history.length > 20) state.history.shift();
     }
     state.filename = Engine.sanitizeFilename(filename, '.musicxml');
     state.xmlText = xmlText;
     state.doc = doc;
     state.info = info;
+
+    if (vaultMeta) {
+      if ('vaultId' in vaultMeta) state.vaultId = vaultMeta.vaultId;
+      if (Array.isArray(vaultMeta.vaultTags)) state.vaultTags = vaultMeta.vaultTags.slice();
+    }
+
     state.splitZipManual = false;
     state.sliceFilenameManual = false;
     state.liteFilenameManual = false;
+    document.getElementById('wb-sync-banner').classList.remove('show');
     refreshAllViews();
   }
 
   function refreshAllViews() {
     const hasFile = !!state.doc;
     const pill = document.getElementById('pill-active-file');
-    const curNameInput = document.getElementById('input-current-filename');
+    const curNameInput = document.getElementById('inp-active-filename');
 
     if (hasFile) {
       const rangeLbl = state.info.hasPickup
         ? `m.${state.info.minMeasureNum}–${state.info.maxMeasureNum}・含弱起`
         : `${state.info.maxMeasures}小節`;
-      pill.textContent = `${state.filename}（${state.info.parts.length}部・${rangeLbl}）`;
+      const vaultMark = state.vaultId ? '📚 ' : '';
+      pill.textContent = `${vaultMark}${state.filename}（${state.info.parts.length}部・${rangeLbl}）`;
       pill.classList.add('loaded');
       curNameInput.value = state.filename;
     } else {
@@ -366,17 +557,24 @@
     curNameInput.disabled = !hasFile;
     document.getElementById('btn-undo').disabled = state.history.length === 0;
     document.getElementById('btn-download-current').disabled = !hasFile;
+    document.getElementById('btn-vault-update').disabled = !(hasFile && state.vaultId);
+    document.getElementById('btn-vault-save-new').disabled = !hasFile;
+    document.getElementById('btn-vault-save-and-play').disabled = !hasFile;
+
     document.getElementById('btn-rerun-audit').disabled = !hasFile;
     document.getElementById('btn-gen-summary').disabled = !hasFile;
     document.getElementById('btn-prev-chunk').disabled = !hasFile;
     document.getElementById('btn-next-chunk').disabled = !hasFile;
     document.getElementById('btn-copy-prompt').disabled = !hasFile;
     document.getElementById('btn-run-py').disabled = !hasFile;
+    document.getElementById('btn-split-vault').disabled = !hasFile;
     document.getElementById('btn-split-zip').disabled = !hasFile;
     document.getElementById('btn-slice-load').disabled = !hasFile;
+    document.getElementById('btn-slice-vault').disabled = !hasFile;
     document.getElementById('btn-slice-dl').disabled = !hasFile;
     document.getElementById('btn-lite-preview').disabled = !hasFile;
     document.getElementById('btn-lite-load').disabled = !hasFile;
+    document.getElementById('btn-lite-vault').disabled = !hasFile;
     document.getElementById('btn-lite-dl').disabled = !hasFile;
 
     if (!hasFile) return;
@@ -413,6 +611,8 @@
     renderPartChips('lite-part-chips', true);
     generateSummaryText();
     renderSplitView();
+
+    if (state.vaultDrawerOpen) renderVaultDrawerList();
   }
 
   function syncSliceDefaultFilename() {
@@ -421,6 +621,214 @@
     const s = document.getElementById('slice-start').value;
     const e = document.getElementById('slice-end').value;
     document.getElementById('slice-filename').value = `${base}_m${s}-${e}`;
+  }
+
+  // =========================================================================
+  // Shared Vault Drawer & Topbar Vault Operations
+  // =========================================================================
+  function openVaultDrawer() {
+    state.vaultDrawerOpen = true;
+    document.getElementById('vault-backdrop').classList.add('open');
+    document.getElementById('vault-drawer').classList.add('open');
+    refreshVaultDrawer();
+  }
+
+  function closeVaultDrawer() {
+    state.vaultDrawerOpen = false;
+    document.getElementById('vault-backdrop').classList.remove('open');
+    document.getElementById('vault-drawer').classList.remove('open');
+  }
+
+  async function refreshVaultDrawer() {
+    const usageEl = document.getElementById('vault-usage-text');
+    const bodyEl = document.getElementById('vault-list-body');
+    try {
+      const items = (await vaultList()) || [];
+      items.sort((a, b) => getEntryUpdatedAt(b) - getEntryUpdatedAt(a));
+      state.vaultItemsCache = items;
+
+      let totalMB = 0;
+      if (Vault && typeof Vault.getStorageUsage === 'function') {
+        const u = await Vault.getStorageUsage();
+        totalMB = u && typeof u.totalMB === 'number' ? u.totalMB : 0;
+      } else {
+        const totalBytes = items.reduce((sum, it) => sum + getEntrySizeBytes(it), 0);
+        totalMB = Math.round((totalBytes / (1024 * 1024)) * 100) / 100;
+      }
+      usageEl.textContent = `共 ${items.length} 首曲目・約 ${totalMB.toFixed(2)} MB`;
+      renderVaultDrawerList();
+    } catch (err) {
+      usageEl.textContent = '無法存取共用曲庫';
+      bodyEl.innerHTML = `<div class="empty-hint">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderVaultDrawerList() {
+    const bodyEl = document.getElementById('vault-list-body');
+    const kw = (document.getElementById('vault-search').value || '').trim().toLowerCase();
+    const filtered = state.vaultItemsCache.filter(it => {
+      if (!kw) return true;
+      const fn = getEntryFileName(it);
+      const hay = [it.title, fn, (it.tags || []).join(' '), it.sourceApp].join(' ').toLowerCase();
+      return hay.includes(kw);
+    });
+
+    if (filtered.length === 0) {
+      bodyEl.innerHTML = `<div class="empty-hint">${state.vaultItemsCache.length === 0 ? '共用曲庫目前為空。載入或加工樂譜後可點「💾 另存新曲」。' : '找不到符合關鍵字的曲目。'}</div>`;
+      return;
+    }
+
+    bodyEl.innerHTML = '';
+    filtered.forEach(it => {
+      const isCurrent = state.vaultId === it.id;
+      const fn = getEntryFileName(it);
+      const card = document.createElement('div');
+      card.className = 'vault-card' + (isCurrent ? ' active-score' : '');
+      const tagsHtml = (it.tags || []).map(t => `<span class="tag-chip t-${escapeHtml(t)}">${escapeHtml(t)}</span>`).join('');
+      const srcLabel = it.sourceApp === 'score-reading' ? '練琴室' : '工作台';
+      const metaParts = [];
+      if (it.partCount) metaParts.push(`${it.partCount} 部`);
+      if (it.measureCount) metaParts.push(`${it.measureCount} 小節`);
+      const sizeBytes = getEntrySizeBytes(it);
+
+      card.innerHTML = `
+        <div class="vault-card-title">
+          <span>${escapeHtml(it.title || fn)}</span>
+          ${isCurrent ? '<span class="badge info">編輯中</span>' : ''}
+        </div>
+        <div class="vault-card-file">${escapeHtml(fn)}</div>
+        <div class="vault-card-meta">
+          ${metaParts.length ? `<span>${escapeHtml(metaParts.join('・'))}</span>` : ''}
+          ${sizeBytes ? `<span>· ${formatBytes(sizeBytes)}</span>` : ''}
+          <span>· ${escapeHtml(srcLabel)}</span>
+          <span>· ${formatTime(getEntryUpdatedAt(it))}</span>
+        </div>
+        ${tagsHtml ? `<div class="vault-card-meta" style="margin-top:5px;">${tagsHtml}</div>` : ''}
+        <div class="vault-card-actions">
+          <button type="button" class="btn brand sm v-open">📂 載入編輯</button>
+          <button type="button" class="btn vault-play sm v-play">▶ 送至練琴室</button>
+          <button type="button" class="btn danger sm v-del" style="margin-left:auto;">刪除</button>
+        </div>
+      `;
+
+      card.querySelector('.v-open').addEventListener('click', async () => {
+        try {
+          await loadFromVaultById(it.id);
+          closeVaultDrawer();
+        } catch (err) {
+          showToast('載入失敗：' + err.message);
+        }
+      });
+
+      card.querySelector('.v-play').addEventListener('click', () => {
+        openInScoreReading(it.id);
+      });
+
+      card.querySelector('.v-del').addEventListener('click', async () => {
+        if (!confirm(`確定要從共用曲庫刪除「${it.title || fn}」嗎？`)) return;
+        try {
+          await vaultRemove(it.id);
+          if (state.vaultId === it.id) {
+            state.vaultId = null;
+            refreshAllViews();
+          }
+          await refreshVaultDrawer();
+          showToast('已從共用曲庫刪除：' + (it.title || fn));
+        } catch (err) {
+          showToast('刪除失敗：' + err.message);
+        }
+      });
+
+      bodyEl.appendChild(card);
+    });
+  }
+
+  async function loadFromVaultById(id) {
+    const rec = await vaultGet(id);
+    const xmlText = getEntryXml(rec);
+    if (!rec || !xmlText) {
+      throw new Error('共用曲庫中找不到此樂譜（ID: ' + id + '）');
+    }
+    const fn = getEntryFileName(rec);
+    state.history = [];
+    setActiveScore(fn, xmlText, false, {
+      vaultId: rec.id || id,
+      vaultTags: Array.isArray(rec.tags) ? rec.tags : []
+    });
+    showToast(`已從共用曲庫載入：${rec.title || fn}`);
+    return rec;
+  }
+
+  function getCurrentCustomFilename() {
+    const raw = (document.getElementById('inp-active-filename').value || '').trim() || state.filename || 'score.musicxml';
+    const clean = Engine.sanitizeFilename(raw, '.musicxml');
+    document.getElementById('inp-active-filename').value = clean;
+    return clean;
+  }
+
+  async function saveCurrentUpdateVault() {
+    if (!state.doc || !state.vaultId) return null;
+    const fileName = getCurrentCustomFilename();
+    const title = Engine.deriveScoreBaseName(fileName);
+    const tags = Array.from(new Set(state.vaultTags.concat(['Edited'])));
+    const updated = await vaultUpdate(state.vaultId, {
+      fileName,
+      title,
+      xmlText: state.xmlText,
+      partCount: state.info.parts.length,
+      measureCount: state.info.maxMeasures,
+      tags
+    });
+    state.filename = getEntryFileName(updated) || fileName;
+    state.vaultTags = (updated && Array.isArray(updated.tags)) ? updated.tags : tags;
+    refreshAllViews();
+    return Object.assign({ id: state.vaultId, fileName: state.filename, title }, updated || {});
+  }
+
+  async function saveCurrentAsNewVault(extraTags) {
+    if (!state.doc) return null;
+    const fileName = getCurrentCustomFilename();
+    const title = Engine.deriveScoreBaseName(fileName);
+    const tags = Array.from(new Set((extraTags || []).concat(state.vaultTags || [])));
+    const saved = await vaultSaveNew({
+      fileName,
+      title,
+      xmlText: state.xmlText,
+      partCount: state.info.parts.length,
+      measureCount: state.info.maxMeasures,
+      tags
+    });
+    const newId = saved && saved.id ? saved.id : null;
+    state.filename = getEntryFileName(saved) || fileName;
+    state.vaultId = newId;
+    state.vaultTags = (saved && Array.isArray(saved.tags)) ? saved.tags : tags;
+    refreshAllViews();
+    return Object.assign({ id: newId, fileName: state.filename, title }, saved || {});
+  }
+
+  async function saveGeneratedToVaultAndPlay(xmlText, filename, tags, loadIntoWorkspace) {
+    const doc = Engine.parseMusicXML(xmlText);
+    const info = Engine.getScoreInfo(doc);
+    const cleanFn = Engine.sanitizeFilename(filename, '.musicxml');
+    const title = Engine.deriveScoreBaseName(cleanFn);
+    const saved = await vaultSaveNew({
+      fileName: cleanFn,
+      title,
+      xmlText,
+      partCount: info.parts.length,
+      measureCount: info.maxMeasures,
+      tags: tags || []
+    });
+    const savedId = saved && saved.id;
+    if (loadIntoWorkspace) {
+      setActiveScore(cleanFn, xmlText, true, {
+        vaultId: savedId || null,
+        vaultTags: tags || []
+      });
+    }
+    if (savedId) openInScoreReading(savedId);
+    showToast(`已存入共用曲庫（${cleanFn}）並開啟練琴室試聽！`);
+    return saved;
   }
 
   // =========================================================================
@@ -542,15 +950,22 @@
 
       const changed = result.outputXml !== state.xmlText;
       if (changed) {
-        const baseName = state.filename.replace(/(\.musicxml|\.xml)$/i, '');
-        const newFilename = baseName.endsWith('_edited') ? state.filename : `${baseName}_edited.musicxml`;
-        setActiveScore(newFilename, result.outputXml, true);
+        const nextFilename = state.vaultId
+          ? state.filename
+          : (state.filename.replace(/(\.musicxml|\.xml)$/i, '').endsWith('_edited')
+              ? state.filename
+              : state.filename.replace(/(\.musicxml|\.xml)$/i, '') + '_edited.musicxml');
+        const nextTags = Array.from(new Set(state.vaultTags.concat(['Edited'])));
+        setActiveScore(nextFilename, result.outputXml, true, {
+          vaultId: state.vaultId,
+          vaultTags: nextTags
+        });
       }
 
       const logOut = [
         result.logs || '（無 print 輸出）',
         '----------------------------------------',
-        changed ? '✓ 已將修改後的 MusicXML 寫入目前工作檔（可按頂部「復原」退回）。' : 'ℹ 腳本未變更 XML 內容（唯讀執行）。',
+        changed ? '✓ 已將修改後的 MusicXML 寫入目前工作檔（可按頂部「💾 覆蓋原曲」寫回曲庫，或按「復原」退回）。' : 'ℹ 腳本未變更 XML 內容（唯讀執行）。',
         `✓ 自動複驗完成：共 ${postAudit.info.parts.length} 聲部、${postAudit.info.maxMeasures} 小節、${postAudit.totalNotes} 顆音符；硬性錯誤數：${errCount}`
       ].join('\n');
       consoleEl.textContent = logOut;
@@ -565,7 +980,7 @@
   }
 
   // =========================================================================
-  // Tab 3: Merge Multiple Parts (V1.1: Auto-inherit P1 Base Filename)
+  // Tab 3: Merge Multiple Parts (supports .musicxml / .mxl / .xml)
   // =========================================================================
   function syncMergeDefaultFilename() {
     if (state.mergeFilenameManual) return;
@@ -582,6 +997,7 @@
     const wrap = document.getElementById('merge-list-wrap');
     const hasItems = state.mergeEntries.length > 0;
     document.getElementById('btn-do-merge-load').disabled = !hasItems;
+    document.getElementById('btn-do-merge-vault').disabled = !hasItems;
     document.getElementById('btn-do-merge-dl').disabled = !hasItems;
     syncMergeDefaultFilename();
 
@@ -641,14 +1057,14 @@
     let added = 0;
     for (const file of Array.from(fileList)) {
       try {
-        const text = await file.text();
-        const doc = Engine.parseMusicXML(text);
+        const { filename, xmlText } = await readUploadedScoreFile(file);
+        const doc = Engine.parseMusicXML(xmlText);
         const info = Engine.getScoreInfo(doc);
         info.parts.forEach((p, pIdx) => {
           state.mergeEntries.push({
             id: Date.now() + '-' + Math.random(),
-            filename: file.name,
-            xmlText: text,
+            filename,
+            xmlText,
             partIndex: pIdx,
             name: p.name,
             abbr: p.abbr,
@@ -665,7 +1081,7 @@
     if (added > 0) showToast(`已加入 ${added} 個聲部至合譜清單`);
   }
 
-  function runMerge(loadIntoWorkspace) {
+  async function runMerge(mode) {
     try {
       const title = document.getElementById('merge-title').value.trim();
       const rawFilename = document.getElementById('merge-filename').value.trim();
@@ -679,8 +1095,10 @@
       const fallbackBase = state.mergeEntries[0] ? Engine.deriveScoreBaseName(state.mergeEntries[0].filename) : 'FullScore';
       const outName = Engine.sanitizeFilename(rawFilename || `${fallbackBase}_FullScore`, '.musicxml');
 
-      if (loadIntoWorkspace) {
-        setActiveScore(outName, res.xmlText, true);
+      if (mode === 'vault') {
+        await saveGeneratedToVaultAndPlay(res.xmlText, outName, ['FullScore'], true);
+      } else if (mode === 'load') {
+        setActiveScore(outName, res.xmlText, true, { vaultId: null, vaultTags: ['FullScore'] });
         switchTab('tab-audit');
         showToast(`已合成 ${res.partCount} 部總譜（${outName}）並載入工作台！`);
       } else {
@@ -696,7 +1114,7 @@
   }
 
   // =========================================================================
-  // Tab 4: Split Full Score into Parts (V1.1: Prefix + Per-Part Custom Names + ZIP Name)
+  // Tab 4: Split Full Score into Parts (with Batch Save to Vault)
   // =========================================================================
   function getSplitCustomNamesMap() {
     const map = {};
@@ -704,6 +1122,10 @@
       map[inp.dataset.pid] = inp.value;
     });
     return map;
+  }
+
+  function getSelectedSplitPartIds() {
+    return Array.from(document.querySelectorAll('#split-list-wrap input.split-part-chk:checked')).map(x => x.value);
   }
 
   function renderSplitView() {
@@ -720,6 +1142,7 @@
       const defaultName = Engine.sanitizeFilename(`${prefix}_${p.name}`, '.musicxml');
       return `
         <tr>
+          <td><input type="checkbox" class="split-part-chk" value="${escapeHtml(p.id)}" checked /></td>
           <td><b>${escapeHtml(p.id)}</b></td>
           <td>${escapeHtml(p.name)} <span style="color:var(--muted);font-size:0.75rem;">(${p.measureCount}小節・${escapeHtml(p.clef)})</span></td>
           <td><input type="text" class="split-part-filename" data-pid="${escapeHtml(p.id)}" data-pname="${escapeHtml(p.name)}" data-manual="0" value="${escapeHtml(defaultName)}" /></td>
@@ -730,7 +1153,7 @@
 
     wrap.className = 'table-scroll';
     wrap.innerHTML = `<table class="data-table">
-      <thead><tr><th>ID</th><th>聲部資訊</th><th>輸出檔名（可獨立編輯）</th><th>下載</th></tr></thead>
+      <thead><tr><th>選取</th><th>ID</th><th>聲部資訊</th><th>輸出檔名（可獨立編輯）</th><th>下載</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
 
@@ -757,10 +1180,39 @@
     });
   }
 
+  async function batchSaveSplitPartsToVault() {
+    if (!state.doc) return;
+    const selectedIds = getSelectedSplitPartIds();
+    if (selectedIds.length === 0) {
+      showToast('請至少勾選一個要存入曲庫的分部聲部');
+      return;
+    }
+    const copyGlobal = document.getElementById('split-copy-global').checked;
+    const curPrefix = document.getElementById('split-prefix').value.trim() || Engine.deriveScoreBaseName(state.filename);
+    const parts = Engine.splitFullScore(state.doc, selectedIds, copyGlobal, {
+      prefix: curPrefix,
+      customNamesByPartId: getSplitCustomNamesMap()
+    });
+
+    let savedCount = 0;
+    for (const p of parts) {
+      await vaultSaveNew({
+        fileName: p.filename,
+        title: `${curPrefix} — ${p.partName}`,
+        xmlText: p.xmlText,
+        partCount: 1,
+        measureCount: state.info.maxMeasures,
+        tags: ['Part']
+      });
+      savedCount++;
+    }
+    showToast(`已批次存入 ${savedCount} 份分部譜至共用曲庫（標籤：Part）！`);
+  }
+
   // =========================================================================
   // Tab 5: Extract Measure Slice
   // =========================================================================
-  function runSlice(loadIntoWorkspace) {
+  async function runSlice(mode) {
     if (!state.doc) return;
     try {
       const minM = state.info.minMeasureNum;
@@ -773,8 +1225,10 @@
       const pids = getCheckedPartIds('slice-part-chips');
       const res = Engine.extractMeasureSlice(state.doc, s, e, pids, renum, rawName);
 
-      if (loadIntoWorkspace) {
-        setActiveScore(res.filename, res.xmlText, true);
+      if (mode === 'vault') {
+        await saveGeneratedToVaultAndPlay(res.xmlText, res.filename, ['Slice'], true);
+      } else if (mode === 'load') {
+        setActiveScore(res.filename, res.xmlText, true, { vaultId: null, vaultTags: ['Slice'] });
         switchTab('tab-audit');
         showToast(`已截取 m.${s}–${e}（${res.filename}）並載入為目前工作檔`);
       } else {
@@ -827,7 +1281,7 @@
     document.getElementById('txt-lite-new').value = res.previewLite;
   }
 
-  function runLite(mode) {
+  async function runLite(mode) {
     if (!state.doc) return;
     try {
       const opts = buildLiteOptions();
@@ -836,8 +1290,10 @@
 
       if (mode === 'preview') {
         showToast(`Lite 預覽完成：音符 ${res.origNotes} → ${res.liteNotes}（精簡 ${res.reductionPct}%）`);
+      } else if (mode === 'vault') {
+        await saveGeneratedToVaultAndPlay(res.xmlText, res.filename, ['Lite'], true);
       } else if (mode === 'load') {
-        setActiveScore(res.filename, res.xmlText, true);
+        setActiveScore(res.filename, res.xmlText, true, { vaultId: null, vaultTags: ['Lite'] });
         switchTab('tab-audit');
         showToast(`已生成 ${res.filename}（精簡 ${res.reductionPct}%）並載入工作台！`);
       } else if (mode === 'download') {
@@ -850,7 +1306,7 @@
   }
 
   // =========================================================================
-  // UI Wiring
+  // UI Wiring & Startup (consumeOpenIdFromUrl + onChange Sync)
   // =========================================================================
   function switchTab(tabId) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
@@ -860,7 +1316,10 @@
   function wireDropzone(zoneId, inputId, onFiles) {
     const zone = document.getElementById(zoneId);
     const input = document.getElementById(inputId);
-    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('click', e => {
+      if (e.target.closest('button')) return;
+      input.click();
+    });
     zone.addEventListener('keydown', e => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
     });
@@ -881,19 +1340,33 @@
     });
   }
 
+  async function checkStartupOpenId() {
+    try {
+      if (!Vault) return;
+      const openId = typeof Vault.consumeOpenIdFromUrl === 'function'
+        ? Vault.consumeOpenIdFromUrl()
+        : new URLSearchParams(window.location.search).get('openId');
+      if (!openId) return;
+      await loadFromVaultById(openId);
+    } catch (err) {
+      showToast('自動開啟曲庫樂譜失敗：' + err.message);
+    }
+  }
+
   function init() {
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
+    // Main dropzone: reset state.vaultId = null on new local file drop to prevent overwriting previous vault item
     wireDropzone('main-dropzone', 'input-main-file', async files => {
       const f = files[0];
       if (!f) return;
       try {
-        const text = await f.text();
+        const { filename, xmlText } = await readUploadedScoreFile(f);
         state.history = [];
-        setActiveScore(f.name, text, false);
-        showToast('已載入：' + f.name);
+        setActiveScore(filename, xmlText, false, { vaultId: null, vaultTags: [] });
+        showToast('已載入本地檔：' + filename);
       } catch (err) {
         showToast(err.message);
       }
@@ -901,19 +1374,93 @@
 
     wireDropzone('merge-dropzone', 'input-merge-files', addMergeFiles);
 
-    // Topbar actions
+    // Vault drawer wiring
+    document.getElementById('btn-open-vault').addEventListener('click', openVaultDrawer);
+    document.getElementById('btn-dropzone-vault').addEventListener('click', openVaultDrawer);
+    document.getElementById('btn-close-vault').addEventListener('click', closeVaultDrawer);
+    document.getElementById('vault-backdrop').addEventListener('click', closeVaultDrawer);
+    document.getElementById('btn-refresh-vault').addEventListener('click', refreshVaultDrawer);
+    document.getElementById('vault-search').addEventListener('input', renderVaultDrawerList);
+
+    // Topbar vault save / update / send-to-player actions
+    document.getElementById('btn-vault-update').addEventListener('click', async () => {
+      try {
+        const updated = await saveCurrentUpdateVault();
+        if (updated) showToast(`已覆蓋更新原曲：${updated.title}（保留原 ID 與練琴室設定）`);
+      } catch (err) {
+        showToast('覆蓋原曲失敗：' + err.message);
+      }
+    });
+
+    document.getElementById('btn-vault-save-new').addEventListener('click', async () => {
+      try {
+        const saved = await saveCurrentAsNewVault([]);
+        if (saved) showToast(`已另存新曲至共用曲庫：${saved.fileName}`);
+      } catch (err) {
+        showToast('另存新曲失敗：' + err.message);
+      }
+    });
+
+    document.getElementById('btn-vault-save-and-play').addEventListener('click', async () => {
+      if (!state.doc) return;
+      try {
+        const saved = state.vaultId
+          ? await saveCurrentUpdateVault()
+          : await saveCurrentAsNewVault([]);
+        if (saved && saved.id) {
+          openInScoreReading(saved.id);
+          showToast(`已存檔（${saved.fileName}）並開啟練琴室試聽！`);
+        }
+      } catch (err) {
+        showToast('存入並試聽失敗：' + err.message);
+      }
+    });
+
+    // Cross-tab sync banner
+    document.getElementById('btn-wb-sync-reload').addEventListener('click', async () => {
+      if (!state.vaultId) return;
+      try {
+        await loadFromVaultById(state.vaultId);
+      } catch (err) {
+        showToast('重新載入失敗：' + err.message);
+      }
+    });
+    document.getElementById('btn-wb-sync-dismiss').addEventListener('click', () => {
+      document.getElementById('wb-sync-banner').classList.remove('show');
+    });
+
+    // Subscribe to ScoreVault BroadcastChannel sync
+    if (Vault && typeof Vault.onChange === 'function') {
+      Vault.onChange(msg => {
+        if (state.vaultDrawerOpen) refreshVaultDrawer();
+        if (!msg || msg.fromApp === 'workbench') return;
+        if (state.vaultId && msg.scoreId === state.vaultId) {
+          if (msg.action === 'update' || msg.action === 'rename') {
+            document.getElementById('wb-sync-text').textContent = `曲目「${msg.title || state.filename}」剛在練琴室被更新。`;
+            document.getElementById('wb-sync-banner').classList.add('show');
+          } else if (msg.action === 'delete' || msg.action === 'remove') {
+            state.vaultId = null;
+            refreshAllViews();
+            showToast('提醒：目前開啟的曲目已被其他分頁刪除（目前工作區內容仍保留）');
+          }
+        }
+      });
+    }
+
+    // Topbar Undo & Local Download
     document.getElementById('btn-undo').addEventListener('click', () => {
       if (state.history.length === 0) return;
       const prev = state.history.pop();
-      setActiveScore(prev.filename, prev.xmlText, false);
+      setActiveScore(prev.filename, prev.xmlText, false, {
+        vaultId: prev.vaultId,
+        vaultTags: prev.vaultTags
+      });
       showToast('已復原至上一步');
     });
 
     document.getElementById('btn-download-current').addEventListener('click', () => {
       if (!state.xmlText) return;
-      const rawName = document.getElementById('input-current-filename').value.trim() || state.filename || 'score.musicxml';
-      const outName = Engine.sanitizeFilename(rawName, '.musicxml');
-      document.getElementById('input-current-filename').value = outName;
+      const outName = getCurrentCustomFilename();
       Engine.triggerDownload(outName, state.xmlText);
       showToast('已下載：' + outName);
     });
@@ -1014,10 +1561,11 @@
       state.mergeFilenameManual = false;
       renderMergeList();
     });
-    document.getElementById('btn-do-merge-load').addEventListener('click', () => runMerge(true));
-    document.getElementById('btn-do-merge-dl').addEventListener('click', () => runMerge(false));
+    document.getElementById('btn-do-merge-load').addEventListener('click', () => runMerge('load'));
+    document.getElementById('btn-do-merge-vault').addEventListener('click', () => runMerge('vault'));
+    document.getElementById('btn-do-merge-dl').addEventListener('click', () => runMerge('download'));
 
-    // Tab 4 Split controls (prefix auto-syncs unlocked part rows & ZIP name)
+    // Tab 4 Split controls
     document.getElementById('split-prefix').addEventListener('input', e => {
       const pfx = e.target.value.trim() || (state.filename ? Engine.deriveScoreBaseName(state.filename) : 'score');
       document.querySelectorAll('#split-list-wrap input.split-part-filename').forEach(inp => {
@@ -1032,11 +1580,23 @@
     document.getElementById('split-zip-name').addEventListener('input', e => {
       state.splitZipManual = e.target.value.trim().length > 0;
     });
+    document.getElementById('btn-split-vault').addEventListener('click', async () => {
+      try {
+        await batchSaveSplitPartsToVault();
+      } catch (err) {
+        showToast('批次存入曲庫失敗：' + err.message);
+      }
+    });
     document.getElementById('btn-split-zip').addEventListener('click', () => {
       if (!state.doc) return;
+      const selectedIds = getSelectedSplitPartIds();
+      if (selectedIds.length === 0) {
+        showToast('請至少勾選一個分部聲部');
+        return;
+      }
       const copyGlobal = document.getElementById('split-copy-global').checked;
       const curPrefix = document.getElementById('split-prefix').value.trim() || Engine.deriveScoreBaseName(state.filename);
-      const parts = Engine.splitFullScore(state.doc, null, copyGlobal, {
+      const parts = Engine.splitFullScore(state.doc, selectedIds, copyGlobal, {
         prefix: curPrefix,
         customNamesByPartId: getSplitCustomNamesMap()
       });
@@ -1053,8 +1613,9 @@
     document.getElementById('slice-filename').addEventListener('input', e => {
       state.sliceFilenameManual = e.target.value.trim().length > 0;
     });
-    document.getElementById('btn-slice-load').addEventListener('click', () => runSlice(true));
-    document.getElementById('btn-slice-dl').addEventListener('click', () => runSlice(false));
+    document.getElementById('btn-slice-load').addEventListener('click', () => runSlice('load'));
+    document.getElementById('btn-slice-vault').addEventListener('click', () => runSlice('vault'));
+    document.getElementById('btn-slice-dl').addEventListener('click', () => runSlice('download'));
 
     // Tab 6 Lite controls
     document.getElementById('lite-filename').addEventListener('input', e => {
@@ -1062,7 +1623,11 @@
     });
     document.getElementById('btn-lite-preview').addEventListener('click', () => runLite('preview'));
     document.getElementById('btn-lite-load').addEventListener('click', () => runLite('load'));
+    document.getElementById('btn-lite-vault').addEventListener('click', () => runLite('vault'));
     document.getElementById('btn-lite-dl').addEventListener('click', () => runLite('download'));
+
+    // Startup: check ?openId= via ScoreVault.consumeOpenIdFromUrl()
+    checkStartupOpenId();
   }
 
   init();
