@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MusicXML 樂譜工作台｜體檢・Python 腳本編輯・合譜・拆譜・截段</title>
+  <link rel="stylesheet" href="style.css?v=1.0.0" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand-area">
+    <h1>
+      <span>MusicXML 樂譜工作台</span>
+      <span class="ver-badge">V1.0</span>
+    </h1>
+    <div class="brand-sub">全程本機瀏覽器處理・零樂譜上傳・免終端機執行 Python・直接對接樂譜閱讀網頁</div>
+  </div>
+
+  <div class="workspace-bar">
+    <span id="pill-active-file" class="file-pill">尚未載入工作檔</span>
+    <button id="btn-undo" class="btn sm" type="button" disabled title="復原上一步修改">↶ 復原</button>
+    <button id="btn-download-current" class="btn primary sm" type="button" disabled>⬇ 下載目前 .musicxml</button>
+  </div>
+</header>
+
+<main class="container">
+  <!-- Main Working File Dropzone -->
+  <div id="main-dropzone" class="dropzone" role="button" tabindex="0">
+    <strong>拖曳主工作檔 <code>.musicxml</code>（或 <code>.xml</code>）到此處，或點擊選擇檔案</strong>
+    <p>載入後即可在「體檢與摘要、Python 腳本編輯、拆成分部譜、截取特定小節」四個分頁共用；要「分譜合成總譜」可直接切換至第 3 分頁一次拖入多檔。</p>
+    <input id="input-main-file" type="file" accept=".musicxml,.xml" hidden />
+  </div>
+
+  <!-- Navigation Tabs -->
+  <nav class="tabs" role="tablist">
+    <button class="tab-btn active" data-tab="tab-audit" type="button">1. 自動體檢與分段摘要</button>
+    <button class="tab-btn" data-tab="tab-python" type="button">2. Python 腳本編輯與執行</button>
+    <button class="tab-btn" data-tab="tab-merge" type="button">3. 分譜合成總譜</button>
+    <button class="tab-btn" data-tab="tab-split" type="button">4. 總譜拆成分部譜</button>
+    <button class="tab-btn" data-tab="tab-slice" type="button">5. 截取特定小節</button>
+  </nav>
+
+  <!-- =================================================================== -->
+  <!-- TAB 1: Audit & AI Chunk Summary -->
+  <!-- =================================================================== -->
+  <section id="tab-audit" class="tab-panel active">
+    <div class="card">
+      <h2>
+        <span>全譜自動化結構體檢</span>
+        <button id="btn-rerun-audit" class="btn sm" type="button" disabled>重新掃描</button>
+      </h2>
+      <p class="desc">1 秒掃描 200+ 小節長譜的拍數缺漏、異常音域大跳、跨聲部小節數不一致與低音提琴移調缺漏。</p>
+
+      <div class="stats-row">
+        <div class="stat-box"><div class="k">聲部數</div><div id="stat-parts" class="v">-</div></div>
+        <div class="stat-box"><div class="k">總小節數</div><div id="stat-measures" class="v">-</div></div>
+        <div class="stat-box"><div class="k">有效音符數</div><div id="stat-notes" class="v">-</div></div>
+        <div class="stat-box"><div class="k">偵測異常／提醒</div><div id="stat-issues" class="v">-</div></div>
+      </div>
+
+      <div id="audit-result-wrap" class="empty-hint">請先於上方拖入一份 <code>.musicxml</code> 檔案以自動啟動體檢。</div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>分段文字索引匯出（給 Gemini 集中比對用）</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="btn-prev-chunk" class="btn sm" type="button" disabled>◀ 上一段</button>
+          <button id="btn-next-chunk" class="btn sm" type="button" disabled>下一段 ▶</button>
+          <button id="btn-copy-prompt" class="btn primary sm" type="button" disabled>📋 複製給 Gemini 核對（含提示詞）</button>
+        </div>
+      </h2>
+      <p class="desc">建議單聲部一次鎖定 <b>8–16 小節</b>、五部總譜一次鎖定 <b>4–8 小節</b>，搭配原譜截圖貼給 Gemini 產出輕量修正腳本。</p>
+
+      <div class="toolbar">
+        <label class="field">起始小節 <input id="sum-start" type="number" min="1" value="1" /></label>
+        <label class="field">結束小節 <input id="sum-end" type="number" min="1" value="16" /></label>
+        <label class="field">快速段長
+          <select id="sum-step">
+            <option value="4">4 小節（總譜推薦）</option>
+            <option value="8">8 小節（密音型推薦）</option>
+            <option value="16" selected>16 小節（分部譜推薦）</option>
+          </select>
+        </label>
+        <button id="btn-gen-summary" class="btn brand sm" type="button" disabled>產生文字摘要</button>
+      </div>
+
+      <div id="sum-part-chips" class="chip-list"></div>
+      <textarea id="txt-summary-out" class="summary-out" readonly placeholder="載入樂譜後，這裡會輸出精簡的「小節－拍點－音符－弓法／表情」文字索引表..."></textarea>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- TAB 2: Embedded Python (Pyodide) Editor & Runner -->
+  <!-- =================================================================== -->
+  <section id="tab-python" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>網頁內建 Python 腳本編輯與執行器（Pyodide）</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-load-pyodide" class="btn sm" type="button">⚡ 預先載入 Python 引擎</button>
+          <button id="btn-run-py" class="btn primary sm" type="button" disabled>▶ 執行腳本並更新工作檔（Ctrl+Enter）</button>
+        </div>
+      </h2>
+
+      <div class="py-status-bar">
+        <span id="py-status-text">狀態：待命（按「執行」時自動按需載入，免安裝本機 Python）</span>
+        <span style="color:var(--muted);">可用變數：<code>root</code>（ET 根節點）、<code>apply_patch_list(root, [...])</code>、<code>find_note_at_beat()</code></span>
+      </div>
+
+      <div class="toolbar">
+        <label class="field" style="flex:1;min-width:260px;">內建弦樂修改範本
+          <select id="sel-py-template" style="flex:1;min-width:220px;"></select>
+        </label>
+        <button id="btn-apply-template" class="btn sm" type="button">套用範本到編輯區</button>
+      </div>
+      <div id="py-template-desc" class="desc" style="margin-top:-6px;"></div>
+
+      <textarea id="txt-py-code" class="code-editor" spellcheck="false"></textarea>
+
+      <h3>執行日誌與自動拍數複驗</h3>
+      <pre id="pre-py-console" class="console-out">尚未執行任何 Python 腳本。執行完成後會自動將修改結果寫回工作台記憶體（可隨時按頂部「復原」還原），並立即重跑拍數體檢。</pre>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- TAB 3: Merge Multiple Part Files into Full Score -->
+  <!-- =================================================================== -->
+  <section id="tab-merge" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>分譜無損合成總譜</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-clear-merge" class="btn danger sm" type="button">清空清單</button>
+          <button id="btn-do-merge-load" class="btn brand sm" type="button" disabled>合成並載入到工作台</button>
+          <button id="btn-do-merge-dl" class="btn primary sm" type="button" disabled>⬇ 合成並直接下載總譜</button>
+        </div>
+      </h2>
+      <p class="desc">一次拖入多個分部 <code>.musicxml</code>（例如第一小提琴、第二小提琴、中提琴、大提琴、低音提琴），排好上下順序後不分段一次無損合成完整總譜。</p>
+
+      <div id="merge-dropzone" class="dropzone" role="button" tabindex="0">
+        <strong>一次拖曳多份分部 <code>.musicxml</code> 檔案到此處，或點擊批次選取</strong>
+        <p>支援連續補拖加檔；第 1 順位聲部預設作為全局標題、拍號、速度與排練記號的基準骨架。</p>
+        <input id="input-merge-files" type="file" accept=".musicxml,.xml" multiple hidden />
+      </div>
+
+      <div class="toolbar">
+        <label class="field">總譜曲名 <input id="merge-title" type="text" placeholder="留空則繼承第 1 聲部曲名" style="width:240px;" /></label>
+        <label class="field"><input id="merge-bracket" type="checkbox" checked /> 加上左方弦樂合奏大括號（Bracket）</label>
+      </div>
+
+      <div id="merge-list-wrap" class="empty-hint">尚未加入任何分部譜檔案。</div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- TAB 4: Split Full Score into Part Files -->
+  <!-- =================================================================== -->
+  <section id="tab-split" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>總譜拆成分部譜（支援單檔或一鍵 ZIP 打包）</span>
+        <button id="btn-split-zip" class="btn primary sm" type="button" disabled>📦 一鍵打包下載全部分部 (.zip)</button>
+      </h2>
+      <p class="desc">將上方已載入的總譜拆為各聲部獨立合法的 <code>.musicxml</code>，並可自動把第一聲部的速度、排練記號與反覆線同步補進所有低聲部。</p>
+
+      <div class="toolbar">
+        <label class="field"><input id="split-copy-global" type="checkbox" checked /> 自動補齊全局速度、排練記號與反覆記號至每個分部</label>
+      </div>
+
+      <div id="split-list-wrap" class="empty-hint">請先於最上方載入一份多聲部總譜 <code>.musicxml</code>。</div>
+    </div>
+  </section>
+
+  <!-- =================================================================== -->
+  <!-- TAB 5: Extract Specific Measure Slice -->
+  <!-- =================================================================== -->
+  <section id="tab-slice" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>截取特定小節成為獨立樂譜檔</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-slice-load" class="btn brand sm" type="button" disabled>截取並載入為目前工作檔</button>
+          <button id="btn-slice-dl" class="btn primary sm" type="button" disabled>⬇ 下載截取片段 (.musicxml)</button>
+        </div>
+      </h2>
+      <p class="desc">擷取任意小節區間（例如困難樂段 <code>m.26–33</code>）成為可獨立開啟播放的 <code>.musicxml</code>；程式會自動往前繼承生效中的譜號、調號、拍號、移調與速度，並清理截斷處殘留的跨小節連結線（tie）。</p>
+
+      <div class="toolbar">
+        <label class="field">起始小節 <input id="slice-start" type="number" min="1" value="1" /></label>
+        <label class="field">結束小節 <input id="slice-end" type="number" min="1" value="8" /></label>
+        <label class="field"><input id="slice-renumber" type="checkbox" checked /> 重新從第 1 小節編號</label>
+      </div>
+
+      <div style="font-size:0.82rem;font-weight:700;color:var(--muted);margin-bottom:6px;">保留聲部：</div>
+      <div id="slice-part-chips" class="chip-list">
+        <span style="font-size:0.84rem;color:var(--muted);">載入樂譜後顯示可勾選聲部</span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<script src="xml-engine.js?v=1.0.0"></script>
+<script src="py-templates.js?v=1.0.0"></script>
+<script src="py-runner.js?v=1.0.0"></script>
+<script>
+(function() {
+  'use strict';
+
+  const Engine = window.MusicXmlEngine;
+  const PyRunner = window.PyScoreRunner;
+  const Templates = window.PY_TEMPLATES || [];
+
+  const state = {
+    filename: '',
+    xmlText: '',
+    doc: null,
+    info: null,
+    history: [], // Undo stack of xmlText
+    mergeEntries: [] // [{ id, filename, xmlText, name, abbr, measureCount, clef }]
+  };
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // =========================================================================
+  // Core: Load / Update Main Working Score
+  // =========================================================================
+  function setActiveScore(filename, xmlText, pushHistory) {
+    const doc = Engine.parseMusicXML(xmlText);
+    const info = Engine.getScoreInfo(doc);
+    if (pushHistory && state.xmlText) {
+      state.history.push(state.xmlText);
+      if (state.history.length > 20) state.history.shift();
+    }
+    state.filename = filename;
+    state.xmlText = xmlText;
+    state.doc = doc;
+    state.info = info;
+    refreshAllViews();
+  }
+
+  function refreshAllViews() {
+    const hasFile = !!state.doc;
+    const pill = document.getElementById('pill-active-file');
+    if (hasFile) {
+      pill.textContent = `${state.filename}（${state.info.parts.length}部・${state.info.maxMeasures}小節）`;
+      pill.classList.add('loaded');
+    } else {
+      pill.textContent = '尚未載入工作檔';
+      pill.classList.remove('loaded');
+    }
+
+    document.getElementById('btn-undo').disabled = state.history.length === 0;
+    document.getElementById('btn-download-current').disabled = !hasFile;
+    document.getElementById('btn-rerun-audit').disabled = !hasFile;
+    document.getElementById('btn-gen-summary').disabled = !hasFile;
+    document.getElementById('btn-prev-chunk').disabled = !hasFile;
+    document.getElementById('btn-next-chunk').disabled = !hasFile;
+    document.getElementById('btn-copy-prompt').disabled = !hasFile;
+    document.getElementById('btn-run-py').disabled = !hasFile;
+    document.getElementById('btn-split-zip').disabled = !hasFile;
+    document.getElementById('btn-slice-load').disabled = !hasFile;
+    document.getElementById('btn-slice-dl').disabled = !hasFile;
+
+    if (!hasFile) return;
+
+    // Update measure input bounds
+    const maxM = Math.max(1, state.info.maxMeasures);
+    ['sum-start', 'sum-end', 'slice-start', 'slice-end'].forEach(id => {
+      document.getElementById(id).max = String(maxM);
+    });
+    if (parseInt(document.getElementById('sum-end').value, 10) > maxM) {
+      document.getElementById('sum-end').value = String(Math.min(16, maxM));
+    }
+    if (parseInt(document.getElementById('slice-end').value, 10) > maxM) {
+      document.getElementById('slice-end').value = String(Math.min(8, maxM));
+    }
+
+    renderAuditView();
+    renderPartChips('sum-part-chips', true);
+    renderPartChips('slice-part-chips', true);
+    generateSummaryText();
+    renderSplitView();
+  }
+
+  // =========================================================================
+  // Tab 1: Audit & Summary
+  // =========================================================================
+  function renderAuditView() {
+    const res = Engine.auditScore(state.doc);
+    document.getElementById('stat-parts').textContent = String(res.info.parts.length);
+    document.getElementById('stat-measures').textContent = String(res.info.maxMeasures);
+    document.getElementById('stat-notes').textContent = String(res.totalNotes);
+    document.getElementById('stat-issues').textContent = String(res.issues.length);
+
+    const wrap = document.getElementById('audit-result-wrap');
+    if (res.issues.length === 0) {
+      wrap.className = '';
+      wrap.innerHTML = `<div class="badge ok" style="padding:8px 14px;font-size:0.86rem;">✓ 全譜結構體檢通過：所有聲部小節拍數、音域與移調設定均未發現硬性異常（反覆記號：${res.repeatCount}，跳房子：${res.endingCount}）。</div>`;
+      return;
+    }
+
+    const rows = res.issues.map(it => {
+      const cls = it.severity === 'err' ? 'err' : (it.severity === 'warn' ? 'warn' : 'info');
+      const lbl = it.severity === 'err' ? '錯誤' : (it.severity === 'warn' ? '警告' : '提醒');
+      return `<tr>
+        <td><span class="badge ${cls}">${lbl}</span></td>
+        <td><b>${escapeHtml(it.part)}</b></td>
+        <td>m.${escapeHtml(it.measure)}</td>
+        <td>${escapeHtml(it.type)}</td>
+        <td>${escapeHtml(it.detail)}</td>
+      </tr>`;
+    }).join('');
+
+    wrap.className = 'table-scroll';
+    wrap.innerHTML = `<table class="data-table">
+      <thead><tr><th>等級</th><th>聲部</th><th>小節</th><th>類型</th><th>說明</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  }
+
+  function renderPartChips(containerId, checkedDefault) {
+    const box = document.getElementById(containerId);
+    box.innerHTML = '';
+    state.info.parts.forEach(p => {
+      const lbl = document.createElement('label');
+      lbl.className = 'part-chip';
+      lbl.innerHTML = `<input type="checkbox" value="${escapeHtml(p.id)}" ${checkedDefault ? 'checked' : ''} /> <span>${escapeHtml(p.id)} · ${escapeHtml(p.name)}</span>`;
+      box.appendChild(lbl);
+    });
+  }
+
+  function getCheckedPartIds(containerId) {
+    return Array.from(document.querySelectorAll(`#${containerId} input[type="checkbox"]:checked`)).map(x => x.value);
+  }
+
+  function generateSummaryText() {
+    if (!state.doc) return;
+    const s = Math.max(1, parseInt(document.getElementById('sum-start').value, 10) || 1);
+    const e = Math.min(state.info.maxMeasures, Math.max(s, parseInt(document.getElementById('sum-end').value, 10) || s));
+    document.getElementById('sum-start').value = String(s);
+    document.getElementById('sum-end').value = String(e);
+    const pids = getCheckedPartIds('sum-part-chips');
+    const txt = Engine.exportChunkSummary(state.doc, s, e, pids);
+    document.getElementById('txt-summary-out').value = txt;
+  }
+
+  // =========================================================================
+  // Tab 2: Python Editor & Runner
+  // =========================================================================
+  function initPyTemplates() {
+    const sel = document.getElementById('sel-py-template');
+    sel.innerHTML = '';
+    Templates.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.name;
+      sel.appendChild(opt);
+    });
+    if (Templates.length > 0) {
+      applySelectedTemplate();
+    }
+  }
+
+  function applySelectedTemplate() {
+    const id = document.getElementById('sel-py-template').value;
+    const tpl = Templates.find(t => t.id === id);
+    if (!tpl) return;
+    document.getElementById('txt-py-code').value = tpl.code;
+    document.getElementById('py-template-desc').textContent = tpl.desc;
+  }
+
+  async function executePython() {
+    if (!state.xmlText) {
+      showToast('請先載入主工作檔 .musicxml');
+      return;
+    }
+    const code = document.getElementById('txt-py-code').value;
+    const statusEl = document.getElementById('py-status-text');
+    const consoleEl = document.getElementById('pre-py-console');
+    const btnRun = document.getElementById('btn-run-py');
+
+    btnRun.disabled = true;
+    consoleEl.textContent = '執行中...';
+    try {
+      const result = await PyRunner.runUserScript(state.xmlText, code, msg => {
+        statusEl.textContent = '狀態：' + msg;
+      });
+      statusEl.textContent = '狀態：Python 引擎已就緒（上次執行成功）';
+
+      // Validate output XML & re-audit automatically
+      const newDoc = Engine.parseMusicXML(result.outputXml);
+      const postAudit = Engine.auditScore(newDoc);
+      const errCount = postAudit.issues.filter(i => i.severity === 'err').length;
+
+      const changed = result.outputXml !== state.xmlText;
+      if (changed) {
+        const baseName = state.filename.replace(/(\.musicxml|\.xml)$/i, '');
+        const newFilename = baseName.endsWith('_edited') ? state.filename : `${baseName}_edited.musicxml`;
+        setActiveScore(newFilename, result.outputXml, true);
+      }
+
+      const logOut = [
+        result.logs || '（無 print 輸出）',
+        '----------------------------------------',
+        changed ? '✓ 已將修改後的 MusicXML 寫入目前工作檔（可按頂部「復原」退回）。' : 'ℹ 腳本未變更 XML 內容（唯讀執行）。',
+        `✓ 自動複驗完成：共 ${postAudit.info.parts.length} 聲部、${postAudit.info.maxMeasures} 小節、${postAudit.totalNotes} 顆音符；硬性錯誤數：${errCount}`
+      ].join('\n');
+      consoleEl.textContent = logOut;
+      showToast(changed ? 'Python 腳本執行完成，已更新工作檔' : '腳本執行完成');
+    } catch (err) {
+      statusEl.textContent = '狀態：執行發生錯誤';
+      consoleEl.textContent = '[執行失敗]\n' + (err && err.message ? err.message : String(err));
+      showToast('腳本執行失敗，請查看下方日誌');
+    } finally {
+      btnRun.disabled = !state.doc;
+    }
+  }
+
+  // =========================================================================
+  // Tab 3: Merge Multiple Parts
+  // =========================================================================
+  function renderMergeList() {
+    const wrap = document.getElementById('merge-list-wrap');
+    const hasItems = state.mergeEntries.length > 0;
+    document.getElementById('btn-do-merge-load').disabled = !hasItems;
+    document.getElementById('btn-do-merge-dl').disabled = !hasItems;
+
+    if (!hasItems) {
+      wrap.className = 'empty-hint';
+      wrap.textContent = '尚未加入任何分部譜檔案。';
+      return;
+    }
+
+    wrap.className = '';
+    wrap.innerHTML = '';
+    state.mergeEntries.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className = 'merge-item';
+      row.innerHTML = `
+        <span class="merge-idx">P${idx + 1}</span>
+        <div>
+          <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(entry.filename)} ${idx === 0 ? '<span class="badge ok">基準骨架</span>' : ''}</div>
+          <div class="merge-meta">${entry.measureCount} 小節 · 譜號 ${escapeHtml(entry.clef)}</div>
+        </div>
+        <input type="text" class="m-name" value="${escapeHtml(entry.name)}" placeholder="樂器全名" title="樂器名稱" />
+        <input type="text" class="m-abbr" value="${escapeHtml(entry.abbr)}" placeholder="簡稱" title="樂器簡稱" />
+        <div style="display:flex;gap:4px;">
+          <button type="button" class="btn sm m-up" ${idx === 0 ? 'disabled' : ''} title="上移">↑</button>
+          <button type="button" class="btn sm m-dn" ${idx === state.mergeEntries.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+          <button type="button" class="btn sm danger m-rm" title="移除">✕</button>
+        </div>
+      `;
+      wrap.appendChild(row);
+
+      row.querySelector('.m-name').addEventListener('input', e => { entry.name = e.target.value; });
+      row.querySelector('.m-abbr').addEventListener('input', e => { entry.abbr = e.target.value; });
+      row.querySelector('.m-up').addEventListener('click', () => {
+        if (idx > 0) {
+          const tmp = state.mergeEntries[idx - 1];
+          state.mergeEntries[idx - 1] = state.mergeEntries[idx];
+          state.mergeEntries[idx] = tmp;
+          renderMergeList();
+        }
+      });
+      row.querySelector('.m-dn').addEventListener('click', () => {
+        if (idx < state.mergeEntries.length - 1) {
+          const tmp = state.mergeEntries[idx + 1];
+          state.mergeEntries[idx + 1] = state.mergeEntries[idx];
+          state.mergeEntries[idx] = tmp;
+          renderMergeList();
+        }
+      });
+      row.querySelector('.m-rm').addEventListener('click', () => {
+        state.mergeEntries.splice(idx, 1);
+        renderMergeList();
+      });
+    });
+  }
+
+  async function addMergeFiles(fileList) {
+    let added = 0;
+    for (const file of Array.from(fileList)) {
+      try {
+        const text = await file.text();
+        const doc = Engine.parseMusicXML(text);
+        const info = Engine.getScoreInfo(doc);
+        info.parts.forEach((p, pIdx) => {
+          state.mergeEntries.push({
+            id: Date.now() + '-' + Math.random(),
+            filename: file.name,
+            xmlText: text,
+            partIndex: pIdx,
+            name: p.name,
+            abbr: p.abbr,
+            measureCount: p.measureCount,
+            clef: p.clef
+          });
+          added++;
+        });
+      } catch (err) {
+        showToast(`讀取 ${file.name} 失敗：${err.message}`);
+      }
+    }
+    renderMergeList();
+    if (added > 0) showToast(`已加入 ${added} 個聲部至合譜清單`);
+  }
+
+  function runMerge(loadIntoWorkspace) {
+    try {
+      const title = document.getElementById('merge-title').value.trim();
+      const useBracket = document.getElementById('merge-bracket').checked;
+      const res = Engine.mergePartFiles(state.mergeEntries, {
+        masterIndex: 0,
+        title,
+        useBracket
+      });
+      const outName = (title || 'FullScore').replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_') + '.musicxml';
+      if (loadIntoWorkspace) {
+        setActiveScore(outName, res.xmlText, true);
+        switchTab('tab-audit');
+        showToast(`已合成 ${res.partCount} 部總譜並載入工作台！`);
+      } else {
+        Engine.triggerDownload(outName, res.xmlText);
+        showToast(`已下載總譜 ${outName}（${res.partCount} 部，${res.measureCount} 小節）`);
+      }
+      if (res.warnings.length > 0) {
+        alert('合譜完成，但有以下對齊提醒：\n- ' + res.warnings.join('\n- '));
+      }
+    } catch (err) {
+      showToast('合譜失敗：' + err.message);
+    }
+  }
+
+  // =========================================================================
+  // Tab 4: Split Full Score into Parts
+  // =========================================================================
+  function renderSplitView() {
+    const wrap = document.getElementById('split-list-wrap');
+    if (!state.doc) {
+      wrap.className = 'empty-hint';
+      wrap.textContent = '請先於最上方載入一份多聲部總譜 .musicxml。';
+      return;
+    }
+
+    const rows = state.info.parts.map(p => `
+      <tr>
+        <td><b>${escapeHtml(p.id)}</b></td>
+        <td>${escapeHtml(p.name)}</td>
+        <td>${escapeHtml(p.abbr)}</td>
+        <td>${p.measureCount} 小節</td>
+        <td>${escapeHtml(p.clef)}</td>
+        <td><button type="button" class="btn sm btn-dl-one-part" data-pid="${escapeHtml(p.id)}">⬇ 單獨下載</button></td>
+      </tr>
+    `).join('');
+
+    wrap.className = 'table-scroll';
+    wrap.innerHTML = `<table class="data-table">
+      <thead><tr><th>ID</th><th>聲部名稱</th><th>簡稱</th><th>小節數</th><th>譜號</th><th>下載</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+
+    wrap.querySelectorAll('.btn-dl-one-part').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pid = btn.dataset.pid;
+        const copyGlobal = document.getElementById('split-copy-global').checked;
+        const parts = Engine.splitFullScore(state.doc, [pid], copyGlobal);
+        if (parts[0]) {
+          Engine.triggerDownload(parts[0].filename, parts[0].xmlText);
+          showToast('已下載分部譜：' + parts[0].filename);
+        }
+      });
+    });
+  }
+
+  // =========================================================================
+  // Tab 5: Extract Measure Slice
+  // =========================================================================
+  function runSlice(loadIntoWorkspace) {
+    if (!state.doc) return;
+    try {
+      const s = parseInt(document.getElementById('slice-start').value, 10) || 1;
+      const e = parseInt(document.getElementById('slice-end').value, 10) || s;
+      const renum = document.getElementById('slice-renumber').checked;
+      const pids = getCheckedPartIds('slice-part-chips');
+      const res = Engine.extractMeasureSlice(state.doc, s, e, pids, renum);
+
+      if (loadIntoWorkspace) {
+        setActiveScore(res.filename, res.xmlText, true);
+        switchTab('tab-audit');
+        showToast(`已截取 m.${s}–${e} 並載入為目前工作檔`);
+      } else {
+        Engine.triggerDownload(res.filename, res.xmlText);
+        showToast(`已下載獨立片段：${res.filename}`);
+      }
+    } catch (err) {
+      showToast('截取失敗：' + err.message);
+    }
+  }
+
+  // =========================================================================
+  // UI Wiring
+  // =========================================================================
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === tabId));
+  }
+
+  function wireDropzone(zoneId, inputId, onFiles) {
+    const zone = document.getElementById(zoneId);
+    const input = document.getElementById(inputId);
+    zone.addEventListener('click', () => input.click());
+    zone.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+    });
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        onFiles(e.dataTransfer.files);
+      }
+    });
+    input.addEventListener('change', () => {
+      if (input.files && input.files.length > 0) {
+        onFiles(input.files);
+        input.value = '';
+      }
+    });
+  }
+
+  function init() {
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    wireDropzone('main-dropzone', 'input-main-file', async files => {
+      const f = files[0];
+      if (!f) return;
+      try {
+        const text = await f.text();
+        state.history = [];
+        setActiveScore(f.name, text, false);
+        showToast('已載入：' + f.name);
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    wireDropzone('merge-dropzone', 'input-merge-files', addMergeFiles);
+
+    // Topbar actions
+    document.getElementById('btn-undo').addEventListener('click', () => {
+      if (state.history.length === 0) return;
+      const prev = state.history.pop();
+      setActiveScore(state.filename, prev, false);
+      showToast('已復原至上一步');
+    });
+
+    document.getElementById('btn-download-current').addEventListener('click', () => {
+      if (!state.xmlText) return;
+      Engine.triggerDownload(state.filename || 'score.musicxml', state.xmlText);
+      showToast('已下載：' + state.filename);
+    });
+
+    // Tab 1 controls
+    document.getElementById('btn-rerun-audit').addEventListener('click', () => {
+      renderAuditView();
+      showToast('體檢完成');
+    });
+    document.getElementById('btn-gen-summary').addEventListener('click', generateSummaryText);
+    document.getElementById('sum-part-chips').addEventListener('change', generateSummaryText);
+
+    document.getElementById('btn-prev-chunk').addEventListener('click', () => {
+      const step = parseInt(document.getElementById('sum-step').value, 10) || 16;
+      const curS = parseInt(document.getElementById('sum-start').value, 10) || 1;
+      const newS = Math.max(1, curS - step);
+      document.getElementById('sum-start').value = String(newS);
+      document.getElementById('sum-end').value = String(Math.min(state.info.maxMeasures, newS + step - 1));
+      generateSummaryText();
+    });
+
+    document.getElementById('btn-next-chunk').addEventListener('click', () => {
+      const step = parseInt(document.getElementById('sum-step').value, 10) || 16;
+      const curE = parseInt(document.getElementById('sum-end').value, 10) || step;
+      const newS = Math.min(state.info.maxMeasures, curE + 1);
+      document.getElementById('sum-start').value = String(newS);
+      document.getElementById('sum-end').value = String(Math.min(state.info.maxMeasures, newS + step - 1));
+      generateSummaryText();
+    });
+
+    document.getElementById('btn-copy-prompt').addEventListener('click', async () => {
+      const summary = document.getElementById('txt-summary-out').value;
+      if (!summary) return;
+      const promptText = [
+        '請對照我附上的原譜圖片與下方 MusicXML 文字索引摘要，集中檢查這個小節區間的：',
+        '1. 音高與臨時升降記號誤差',
+        '2. 節奏、休止符與連結線誤差',
+        '3. 漏掉的弓法（up/down）、連弓（slur）、強弱（dynamic）、文字表情（words）與指法（fingering）',
+        '',
+        '請「不要」輸出整份 XML，只需列出差異並輸出可直接貼進工作台「範本 1（PATCHES）」執行的 JSON 陣列（或精簡 Python 腳本）：',
+        '',
+        summary
+      ].join('\n');
+      try {
+        await navigator.clipboard.writeText(promptText);
+        showToast('已複製提示詞＋分段摘要！直接去貼給 Gemini 並附上原譜截圖即可');
+      } catch (_) {
+        document.getElementById('txt-summary-out').select();
+        document.execCommand('copy');
+        showToast('已複製文字摘要');
+      }
+    });
+
+    // Tab 2 Python controls
+    initPyTemplates();
+    document.getElementById('sel-py-template').addEventListener('change', applySelectedTemplate);
+    document.getElementById('btn-apply-template').addEventListener('click', () => {
+      applySelectedTemplate();
+      showToast('已套用範本');
+    });
+
+    document.getElementById('btn-load-pyodide').addEventListener('click', async () => {
+      const statusEl = document.getElementById('py-status-text');
+      try {
+        await PyRunner.ensurePyodide(msg => { statusEl.textContent = '狀態：' + msg; });
+        showToast('Python 引擎已就緒');
+      } catch (err) {
+        statusEl.textContent = '狀態：載入失敗（' + err.message + '）';
+      }
+    });
+
+    document.getElementById('btn-run-py').addEventListener('click', executePython);
+
+    const pyEditor = document.getElementById('txt-py-code');
+    pyEditor.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        executePython();
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = pyEditor.selectionStart;
+        const end = pyEditor.selectionEnd;
+        pyEditor.value = pyEditor.value.substring(0, start) + '    ' + pyEditor.value.substring(end);
+        pyEditor.selectionStart = pyEditor.selectionEnd = start + 4;
+      }
+    });
+
+    // Tab 3 Merge controls
+    document.getElementById('btn-clear-merge').addEventListener('click', () => {
+      state.mergeEntries = [];
+      renderMergeList();
+    });
+    document.getElementById('btn-do-merge-load').addEventListener('click', () => runMerge(true));
+    document.getElementById('btn-do-merge-dl').addEventListener('click', () => runMerge(false));
+
+    // Tab 4 Split ZIP
+    document.getElementById('btn-split-zip').addEventListener('click', () => {
+      if (!state.doc) return;
+      const copyGlobal = document.getElementById('split-copy-global').checked;
+      const parts = Engine.splitFullScore(state.doc, null, copyGlobal);
+      const zipBlob = Engine.buildZipBlob(parts.map(p => ({ name: p.filename, content: p.xmlText })));
+      const zipName = (state.info.title || 'Parts').replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_') + '_全部分部譜.zip';
+      Engine.triggerDownload(zipName, zipBlob, 'application/zip');
+      showToast(`已打包下載 ${parts.length} 份分部譜（${zipName}）`);
+    });
+
+    // Tab 5 Slice
+    document.getElementById('btn-slice-load').addEventListener('click', () => runSlice(true));
+    document.getElementById('btn-slice-dl').addEventListener('click', () => runSlice(false));
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
