@@ -4,14 +4,15 @@
   global.PY_TEMPLATES = [
     {
       id: 'patch_json',
-      name: '1. 套用 Gemini 產出的 Patch JSON（音高／弓法／指法／表情）',
-      desc: '直接把 Gemini 核對原譜後產出的 JSON 陣列貼進 PATCHES，一鍵無損修改 MusicXML。',
+      name: '1. 套用 Gemini 產出的 Patch JSON（音高／弓法／指法／表情／多聲部和弦）',
+      desc: '支援弱起小節 measure: 0、選填 voice 與 chord_index，直接把 Gemini 產出的 JSON 陣列貼進 PATCHES 即可無損修改。',
       code: `# 把 Gemini 產出的修正指令陣列貼在 PATCHES 裡，按下執行即可無損寫入
 # 支援指令 op: set_pitch / bow / fingering / fingering_seq / articulation / dynamic / words / slur / copy_dynamics
+# 選填定位欄位: "voice": "2", "chord_index": 1（支援雙音和弦與弱起小節 measure: 0）
 PATCHES = [
     # 範例（取消註解即可測試）：
-    # {"part": "P1", "measure": 1, "beat": 3.5, "op": "bow", "value": "up"},
-    # {"part": "P1", "measure": 2, "beat": 1.0, "op": "fingering", "value": "2", "string": "1"},
+    # {"part": "P1", "measure": 0, "beat": 1.0, "op": "bow", "value": "up"},
+    # {"part": "P1", "measure": 2, "beat": 1.0, "chord_index": 1, "op": "set_pitch", "pitch": "D5"},
     # {"part": "P1", "measure": 6, "beat": 1.0, "op": "fingering_seq", "values": ["2", "1", "2", "3"]},
     # {"part": "P1", "measure": 6, "beat": 1.0, "op": "words", "text": "espressivo", "placement": "below"},
 ]
@@ -47,7 +48,7 @@ fixed = []
 for sp in root.findall('.//score-part'):
     pid = sp.get('id')
     name = (sp.findtext('part-name') or '').lower()
-    if any(k in name for k in ('contrabass', 'double bass', 'cb')):
+    if any(k in name for k in ('contrabass', 'double bass', 'cb', '低音提', '倍大提')):
         part = get_part(root, pid)
         m1 = part.find('measure')
         attr = ensure_child(m1, 'attributes')
@@ -70,28 +71,36 @@ else:
     },
     {
       id: 'sync_bow_dyn',
-      name: '4. 跨聲部批次同步「強弱與文字表情」（例如 P1 → P2, P3）',
-      desc: '將來源聲部指定小節範圍的 dynamics 與文字方向複製到其他聲部，免逐部重貼。',
-      code: `# 設定來源與目標聲部、以及小節範圍
+      name: '4. 跨聲部批次同步「強弱記號」（支援弱起 m.0，例如 P1 → P2, P3）',
+      desc: '將來源聲部指定小節範圍的 dynamics 複製到其他聲部，自動依真實小節號對齊，免逐部重貼。',
+      code: `# 設定來源與目標聲部、以及小節範圍（支援弱起小節 0）
 SRC_PART = "P1"
 DST_PARTS = ["P2", "P3"]
-START_M, END_M = 1, 20
+START_M, END_M = 0, 20
 
-src_ms = get_part(root, SRC_PART).findall('measure')
+src_part = get_part(root, SRC_PART)
+src_map = {
+    get_measure_number_str(m, i): (parse_measure_int(get_measure_number_str(m, i), i), m)
+    for i, m in enumerate(src_part.findall('measure'))
+}
 copied = 0
 
 for dst_pid in DST_PARTS:
-    dst_ms = get_part(root, dst_pid).findall('measure')
-    for idx in range(max(0, START_M - 1), min(len(src_ms), len(dst_ms), END_M)):
-        for d in src_ms[idx].findall('direction'):
+    for i, dm in enumerate(get_part(root, dst_pid).findall('measure')):
+        m_str = get_measure_number_str(dm, i)
+        if m_str not in src_map:
+            continue
+        m_int, sm = src_map[m_str]
+        if not (START_M <= m_int <= END_M):
+            continue
+        for d in sm.findall('direction'):
             if d.find('.//dynamics') is not None:
-                # 若目標小節尚未有相同強弱記號才複製
                 tag_names = [x.tag for x in d.findall('.//dynamics/*')]
-                existing = [x.tag for x in dst_ms[idx].findall('.//dynamics/*')]
+                existing = [x.tag for x in dm.findall('.//dynamics/*')]
                 if not any(t in existing for t in tag_names):
-                    first_n = dst_ms[idx].find('note')
+                    first_n = dm.find('note')
                     if first_n is not None:
-                        insert_direction_before_note(dst_ms[idx], first_n, copy.deepcopy(d))
+                        insert_direction_before_note(dm, first_n, copy.deepcopy(d))
                         copied += 1
 
 print(f"已從 {SRC_PART} 同步 {copied} 筆強弱記號至 {', '.join(DST_PARTS)}（m.{START_M}–{END_M}）。")
@@ -100,7 +109,7 @@ print(f"已從 {SRC_PART} 同步 {copied} 筆強弱記號至 {', '.join(DST_PART
     {
       id: 'transpose_part',
       name: '5. 指定聲部區間移高／移低八度（修復 OMR 譜號誤判）',
-      desc: 'OMR 常把高把位或中音譜號誤判差一整個八度，可直接將指定聲部的某段小節整體移 ±1 八度。',
+      desc: 'OMR 常把高把位或中音譜號誤判差一整個八度，可直接將指定聲部的某段小節整體移 ±1 八度（支援 m.0）。',
       code: `# 將指定聲部的某小節區間整體移動八度（+1 = 升八度，-1 = 降八度）
 TARGET_PART = "P1"
 START_M, END_M = 1, 4

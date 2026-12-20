@@ -38,7 +38,7 @@ header.topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(255, 253, 248, 0.94);
+  background: rgba(255, 253, 248, 0.95);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
   padding: 12px 20px;
@@ -46,7 +46,7 @@ header.topbar {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: 12px 16px;
 }
 
 .brand-area h1 {
@@ -89,9 +89,9 @@ header.topbar {
   border: 1px solid var(--line);
   padding: 5px 11px;
   border-radius: 999px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  max-width: 360px;
+  max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -101,6 +101,31 @@ header.topbar {
   background: var(--ok-soft);
   border-color: rgba(31, 138, 91, 0.35);
   color: #146340;
+}
+
+.save-name-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #faf8f3;
+  border: 1px solid var(--line);
+  padding: 3px 6px 3px 10px;
+  border-radius: 9px;
+}
+
+.save-name-group input[type="text"] {
+  border: none;
+  background: transparent;
+  padding: 3px 4px;
+  width: 190px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.save-name-group input[type="text"]:focus {
+  outline: none;
+  background: #fff;
+  border-radius: 5px;
 }
 
 /* Buttons */
@@ -171,7 +196,7 @@ button.btn.sm {
 
 /* Main container */
 main.container {
-  max-width: 1320px;
+  max-width: 1340px;
   margin: 18px auto 48px;
   padding: 0 18px;
 }
@@ -217,9 +242,9 @@ button.tab-btn {
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--muted);
-  padding: 9px 15px;
+  padding: 9px 14px;
   border-radius: 10px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.14s ease;
@@ -279,7 +304,7 @@ button.tab-btn.active {
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
 }
 
 @media (max-width: 900px) {
@@ -322,7 +347,7 @@ button.tab-btn.active {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 10px 14px;
   margin-bottom: 12px;
 }
 
@@ -333,6 +358,17 @@ button.tab-btn.active {
   font-size: 0.84rem;
   color: var(--muted);
   font-weight: 600;
+}
+
+.option-box {
+  background: #faf8f3;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 input[type="text"], input[type="number"], select {
@@ -391,7 +427,7 @@ table.data-table th {
 
 .table-scroll {
   overflow-x: auto;
-  max-height: 360px;
+  max-height: 380px;
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -400,14 +436,14 @@ table.data-table th {
 /* Textareas & Code */
 textarea.summary-out {
   width: 100%;
-  min-height: 260px;
+  min-height: 240px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fcfaf5;
   color: var(--ink);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   line-height: 1.5;
   resize: vertical;
 }
@@ -469,7 +505,7 @@ label.part-chip input { margin: 0; accent-color: var(--accent); }
 /* Merge list */
 .merge-item {
   display: grid;
-  grid-template-columns: 36px 1fr 160px 90px auto;
+  grid-template-columns: 36px 1fr 150px 85px auto;
   align-items: center;
   gap: 8px;
   padding: 9px 10px;
@@ -499,6 +535,12 @@ label.part-chip input { margin: 0; accent-color: var(--accent); }
 .merge-meta {
   font-size: 0.76rem;
   color: var(--muted);
+}
+
+.split-part-filename {
+  width: 100%;
+  min-width: 210px;
+  font-size: 0.82rem;
 }
 
 /* Toast */
