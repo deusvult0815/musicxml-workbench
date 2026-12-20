@@ -1,16 +1,11 @@
-# MusicXML 樂譜工作台（V1.1）
+# MusicXML 樂譜工作台（V1.2）
 
-純前端、零外部依賴、免安裝 Python 的 MusicXML 樂譜處理工作台，專為搭配 GitHub Pages 與 AI 分段校正工作流設計。所有樂譜檔全程僅在本機瀏覽器記憶體中處理，不會上傳至任何伺服器。
+純前端、零外部依賴、免安裝 Python 的 MusicXML 樂譜處理工作台，與同網域的 **弦樂練琴室（`/score-reading/`）** 共用 IndexedDB 本機曲庫（`StringScoreVault_v1`），支援跨分頁即時同步與雙向直連跳轉。
 
-## V1.1 升級亮點
-- **修復 5 項 MusicXML 邊界 Bug**：
-  1. 合譜時建立 `oldId -> newId` 樂器 ID 對應表並同步更新 `<note><instrument>`，MIDI Channel 自動跳過 Channel 10（打擊樂通道）。
-  2. 全站統一以真實 `<measure number="...">` 定位小節，完整支援弱起小節 `m.0`。
-  3. 完整處理多聲部 `<backup>` 與 `<forward>` 游標偏移，並改採分聲部 `prevMidiByVoice` 檢查大跳。
-  4. 修正和弦音插入 `<pitch>` 的 XSD 順序、擴充 `find_note_at_beat(voice, chord_index)`、嚴格依 XSD 順序補插截段 `<attributes>`，以及多聲部／和弦級斷尾 `tie` 清理。
-  5. Pyodide 每次執行改用全新隔離命名空間 `exec_ns`，杜絕前次變數或 `OUTPUT_XML` 殘留。
-- **智慧繼承檔名與自訂存檔名**：內建 `deriveScoreBaseName()` 自動剝離樂器與版本後綴，頂部下載、合譜、拆譜（統一前綴／單部改名／ZIP 檔名）、截段與 Lite 版皆支援自動繼承與手動編輯。
-- **新增 Tab 6 業餘樂團「Lite 簡化版」生成器**：支援四分／八分／二分音符骨幹格點、僅簡化快速音門檻、雙音取最高音、拍點休止符策略、前後文字對照預覽與強制拍數複驗。
+## V1.2 新增功能
+- **共用本機曲庫（`score-vault.js`）**：與 `/score-reading/` 共享 `StringScoreVault_v1`（`scores` 與獨立 `practice_prefs`），透過 `BroadcastChannel('string_score_vault_sync_v1')` 即時跨分頁同步。
+- **雙向直連跳轉**：支援 `?openId=<id>` 自動載入曲庫樂譜；頂部提供「📚 從共用曲庫開啟」、「💾 覆蓋更新原曲（保留練琴室慢練設定）」、「💾 另存為新曲至曲庫」與「▶ 存入並送至練琴室試聽」。
+- **加工分頁一鍵入庫**：合譜（`FullScore`）、截段（`Slice`）、業餘 Lite 簡化版（`Lite`）皆支援一鍵「存入共用曲庫並試聽」；拆譜支援「📚 批次存入共用曲庫」（`Part`）。
 
 ## 部署至 GitHub Pages
-將本資料夾內的 6 支檔案覆蓋上傳至 GitHub Repo 根目錄（已帶 `?v=1.1.0` 防快取版本參數），commit 後約 30–60 秒即自動生效。
+將本資料夾內的 7 支檔案覆蓋上傳至 `musicxml-workbench` Repo 根目錄（已帶 `?v=1.2.0` 防快取版本參數），commit 後即可生效。
