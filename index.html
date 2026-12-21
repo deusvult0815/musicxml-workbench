@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MusicXML 樂譜工作台 V1.2｜共用曲庫・體檢・Python・合譜・拆譜・截段・Lite</title>
-  <link rel="stylesheet" href="style.css?v=1.2.1" />
+  <link rel="stylesheet" href="style.css?v=1.2.2" />
 </head>
 <body>
 
@@ -18,6 +18,10 @@
   </div>
 
   <div class="workspace-bar">
+    <button id="btn-help-mode" class="btn help-hero-btn sm" type="button" aria-pressed="false" title="切換原地互動說明模式（點按鈕看介紹，再點一次恢復操作）">
+      <span>📖</span>
+      <span id="help-btn-txt">使用說明</span>
+    </button>
     <button id="btn-open-vault" class="btn brand sm" type="button">📚 共用曲庫</button>
     <span id="pill-active-file" class="file-pill">尚未載入工作檔</span>
 
@@ -332,6 +336,93 @@
 </aside>
 
 <div id="toast"></div>
+
+<!-- Stage Spotlight Curtain (In-App Help Mode V1.2.2) -->
+<svg id="help-stage-curtain" class="help-stage-curtain hidden" aria-hidden="true">
+  <defs>
+    <mask id="help-spot-mask">
+      <rect x="0" y="0" width="100%" height="100%" fill="white" />
+      <rect id="help-spot-exit" x="0" y="0" width="0" height="0" rx="8" fill="black" />
+      <rect id="help-spot-hover" x="0" y="0" width="0" height="0" rx="8" fill="#525252" />
+      <rect id="help-spot-active" x="0" y="0" width="0" height="0" rx="8" fill="black" />
+    </mask>
+  </defs>
+  <rect x="0" y="0" width="100%" height="100%" fill="rgba(18, 24, 36, 0.72)" mask="url(#help-spot-mask)" />
+  <rect id="help-ring-exit" class="spot-ring-exit" x="0" y="0" width="0" height="0" rx="8" fill="none" />
+  <rect id="help-ring-active" class="spot-ring-active" x="0" y="0" width="0" height="0" rx="8" fill="none" />
+</svg>
+
+<!-- Beginner 3-Step Quickstart Card -->
+<section id="help-onboarding" class="help-onboarding hidden" role="dialog" aria-label="新手三步快速上手">
+  <div class="ho-head">
+    <div>
+      <span class="ho-badge">新手三步</span>
+      <h2>第一次用樂譜工作台？照這三步馬上上手</h2>
+    </div>
+    <button id="btn-onboard-exit" class="btn sm danger" type="button">✕ 離開說明</button>
+  </div>
+  <div class="ho-steps">
+    <div class="ho-step">
+      <div class="ho-num">1</div>
+      <div class="ho-body">
+        <div class="ho-title">載入樂譜</div>
+        <p>把 <code>.musicxml</code> / <code>.mxl</code> 拖進畫面，或點「📚 共用曲庫」直接打開練琴室裡的曲子。</p>
+        <div class="ho-locate-row">
+          <button type="button" class="ho-locate" data-guide-target="#main-dropzone" data-guide-key="main-dropzone">看拖曳區 →</button>
+          <button type="button" class="ho-locate" data-guide-target="#btn-open-vault" data-guide-key="open-vault">看共用曲庫 →</button>
+        </div>
+      </div>
+    </div>
+    <div class="ho-step">
+      <div class="ho-num">2</div>
+      <div class="ho-body">
+        <div class="ho-title">選一個分頁加工</div>
+        <p>要做 AI 校譜看「分頁 1＋2」、合譜／拆譜／截段看「分頁 3–5」、一鍵幫團員減壓看「分頁 6 Lite」。</p>
+        <div class="ho-locate-row">
+          <button type="button" class="ho-locate" data-guide-target="nav.tabs" data-guide-key="tabs-nav">看六大分頁 →</button>
+          <button type="button" class="ho-locate" data-guide-tab="tab-lite" data-guide-target='button.tab-btn[data-tab="tab-lite"]' data-guide-key="tab-btn-lite">看 Lite 版 →</button>
+        </div>
+      </div>
+    </div>
+    <div class="ho-step">
+      <div class="ho-num">3</div>
+      <div class="ho-body">
+        <div class="ho-title">存檔並送去試聽</div>
+        <p>點<span class="c-green">綠色「▶ 存入並試聽」</span>自動入庫並直開弦樂練琴室；修改舊曲按「💾 覆蓋原曲」不洗掉調速曲線。</p>
+        <div class="ho-locate-row">
+          <button type="button" class="ho-locate" data-guide-target="#btn-vault-save-and-play" data-guide-key="vault-save-play">看存入並試聽 →</button>
+          <button type="button" class="ho-locate" data-guide-target="#btn-vault-update" data-guide-key="vault-update">看覆蓋原曲 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="ho-foot">
+    <span class="ho-hint">關掉這張卡後，直接點變暗畫面上的任何按鈕或分頁就會打燈解說（點分頁也會自動切換內容讓你細看）。</span>
+    <button id="btn-onboard-explore" class="btn primary sm" type="button">我自己隨便點來看</button>
+  </div>
+</section>
+
+<!-- Spotlight Explanation Popover -->
+<div id="help-popover" class="help-popover hidden" role="dialog" aria-labelledby="mp-title">
+  <div class="mp-head">
+    <div>
+      <span id="mp-cat" class="mp-cat">功能</span>
+      <h3 id="mp-title" class="mp-title">標題</h3>
+    </div>
+    <button id="mp-close" class="mp-close" type="button" aria-label="關閉說明">✕</button>
+  </div>
+  <p id="mp-desc" class="mp-desc"></p>
+  <ul id="mp-list" class="mp-list hidden"></ul>
+  <div id="mp-keys" class="mp-keys hidden"></div>
+</div>
+
+<!-- Minimal Floating Dock while Exploring in Help Mode -->
+<div id="help-floating-dock" class="help-floating-dock hidden">
+  <span class="hfd-dot"></span>
+  <span class="hfd-txt">說明模式：點任何按鈕或分頁打燈查看</span>
+  <button id="btn-dock-onboard" class="btn sm" type="button">📌 新手三步</button>
+  <button id="btn-dock-exit" class="btn sm danger" type="button">✕ 離開說明</button>
+</div>
 
 <script src="./score-vault.js?v=1.0.0"></script>
 <script src="xml-engine.js?v=1.2.1"></script>
@@ -1633,5 +1724,6 @@
   init();
 })();
 </script>
+<script src="./help-guide.js?v=1.2.2"></script>
 </body>
 </html>
